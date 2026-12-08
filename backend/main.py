@@ -12,6 +12,13 @@ Base.metadata.create_all(bind=engine)
 app = FastAPI(title="O'zbekona Uy API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+# Serve frontend build if present (single-service deploy)
+import os
+from fastapi.staticfiles import StaticFiles
+frontend_dist = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+if os.path.isdir(frontend_dist):
+    app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="frontend")
+
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 DEV_MODE = os.getenv("DEV_MODE", "true").lower() == "true"
 
@@ -55,6 +62,12 @@ def validate_init_data(init_data: str):
         raise HTTPException(401, "no user")
     u = json.loads(user_json)
     return str(u["id"]), u.get("first_name", "User")
+
+@app.post("/auth/web-login")
+def web_login(name: str, db: Session = Depends(get_db)):
+    tg_id = "web:" + name
+    u = get_or_create_user(db, tg_id, name)
+    return {"init_data": f"dev:{tg_id}:{name}", "user": {"id": u.id, "display_name": u.display_name}}
 
 def current_user(x_init_data: str = Header(None, alias="X-Init-Data"), db: Session = Depends(get_db)):
     if not x_init_data:
